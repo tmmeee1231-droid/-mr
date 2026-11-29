@@ -16,11 +16,18 @@ import android.os.IBinder
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.util.Collections
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ManwAgentService : Service() {
     @Volatile private var server: ServerSocket? = null
+    @Volatile private var discoverySocket: DatagramSocket? = null
+    @Volatile private var discoveryWorker: Thread? = null
     @Volatile private var worker: Thread? = null
     @Volatile private var projection: MediaProjection? = null
     @Volatile private var virtualDisplay: VirtualDisplay? = null
@@ -58,6 +65,7 @@ class ManwAgentService : Service() {
             startForeground(NOTIFICATION_ID, notification, types)
         } else startForeground(NOTIFICATION_ID, notification)
         if (worker?.isAlive != true) startServer()
+        if (discoveryWorker?.isAlive != true) startDiscovery()
         if (wantsProjection && projection == null) beginProjection(intent!!.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED), projectionData!!)
         return START_STICKY
     }
@@ -118,6 +126,46 @@ class ManwAgentService : Service() {
                 }
             } catch (_: Exception) { } finally { server = null }
         }.apply { name = "MANW-Local-Agent"; start() }
+    }
+
+    // Local-only UDP discovery: the phone number is an identifier, never an authentication secret.
+    private fun startDiscovery() {
+        discoveryWorker = Thread {
+            try {
+                DatagramSocket(DISCOVERY_PORT).use { udp ->
+                    discoverySocket = udp
+                    udp.broadcast = true
+                    val buffer = ByteArray(512)
+                    while (!udp.isClosed) {
+                        val packet = DatagramPacket(buffer, buffer.size)
+                        udp.receive(packet)
+                        val request = String(packet.data, packet.offset, packet.length, Charsets.UTF_8)
+                        val parts = request.split("|", limit = 2)
+                        if (parts.size == 2 && parts[0] == "MANW_DISCOVER") {
+                            val savedPhone = getSharedPreferences(PREFS, MODE_PRIVATE)
+                                .getString(KEY_PHONE, "")?.filter { it.isDigit() || it == '+' } ?: ""
+                            val requestedPhone = parts[1].filter { it.isDigit() || it == '+' }
+                            if (savedPhone.isNotBlank() && savedPhone == requestedPhone) {
+                                val localIp = runCatching {
+                                    Collections.list(NetworkInterface.getNetworkInterfaces())
+                                        .flatMap { Collections.list(it.inetAddresses) }
+                                        .filterIsInstance<Inet4Address>()
+                                        .firstOrNull { !it.isLoopbackAddress && it.isSiteLocalAddress }
+                                        ?.hostAddress
+                                }.getOrNull() ?: ""
+                                if (localIp.isNotBlank()) {
+                                    val deviceName = android.os.Build.MODEL.replace("|", " ").take(40)
+                                    val response = "MANW_FOUND|$savedPhone|$deviceName|$localIp|$PORT"
+                                        .toByteArray(Charsets.UTF_8)
+                                    udp.send(DatagramPacket(response, response.size, packet.address, packet.port))
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally { discoverySocket = null }
+        }.apply { name = "MANW-LAN-Discovery"; isDaemon = true; start() }
     }
 
     private fun readLine(input: java.io.InputStream): String {
@@ -188,6 +236,7 @@ class ManwAgentService : Service() {
     private fun stopAll() {
         stopProjection()
         runCatching { server?.close() }; server = null; worker = null
+        runCatching { discoverySocket?.close() }; discoverySocket = null; discoveryWorker = null
     }
 
     override fun onDestroy() { stopAll(); super.onDestroy() }
@@ -195,6 +244,8 @@ class ManwAgentService : Service() {
 
     companion object {
         const val PORT = 45821
+        const val DISCOVERY_PORT = 45822
+        const val KEY_PHONE = "registered_phone"
         const val ACTION_STOP = "com.manw.agent.STOP"
         const val EXTRA_RESULT_CODE = "projection_result_code"
         const val EXTRA_PROJECTION_DATA = "projection_data"
