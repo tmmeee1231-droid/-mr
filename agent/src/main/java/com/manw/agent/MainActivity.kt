@@ -122,6 +122,10 @@ class MainActivity : ComponentActivity() {
                     OutlinedButton(onClick = { requestScreenShare() }, modifier = Modifier.fillMaxWidth()) {
                         Text("السماح بمشاركة الشاشة", color = Red)
                     }
+                    OutlinedButton(onClick = { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("فتح إعدادات تفعيل التحكم باللمس", color = Red)
+                    }
+                    Text("لتفعيل اللمس والسحب والرجوع من الهاتف الآخر، افتح إعدادات إمكانية الوصول وفعّل MANW بنفسك. يمكنك إلغاء التفعيل في أي وقت.", color = Color.Gray, fontSize = 11.sp)
                     Text("مشاركة الشاشة لا تبدأ إلا بعد موافقتك في نافذة أندرويد. يظهر إشعار دائم ويمكنك الإيقاف في أي وقت.", color = Color.Gray, fontSize = 11.sp)
                     Text(message, color = Color(0xFF57E389))
                 }
