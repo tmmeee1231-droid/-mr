@@ -94,21 +94,32 @@ class ManwAgentService : Service() {
             imageReader.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
+                    // Convert each RGBA pixel using the actual row/pixel strides.
+                    // This avoids BufferUnderflow/incorrect padding on devices whose
+                    // ImageReader rowStride differs from width * 4.
                     val plane = image.planes[0]
                     val buffer: ByteBuffer = plane.buffer
                     val pixelStride = plane.pixelStride
                     val rowStride = plane.rowStride
-                    val rowPadding = rowStride - pixelStride * width
-                    val padded = Bitmap.createBitmap(width + rowPadding / pixelStride, height, Bitmap.Config.ARGB_8888)
-                    padded.copyPixelsFromBuffer(buffer)
-                    val frame = Bitmap.createBitmap(padded, 0, 0, width, height)
-                    padded.recycle()
+                    val pixels = IntArray(width * height)
+                    for (y in 0 until height) {
+                        val rowStart = y * rowStride
+                        for (x in 0 until width) {
+                            val index = rowStart + x * pixelStride
+                            val red = buffer.get(index).toInt() and 0xff
+                            val green = buffer.get(index + 1).toInt() and 0xff
+                            val blue = buffer.get(index + 2).toInt() and 0xff
+                            val alpha = buffer.get(index + 3).toInt() and 0xff
+                            pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+                        }
+                    }
+                    val frame = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
                     val bytes = java.io.ByteArrayOutputStream().use { out ->
-                        frame.compress(Bitmap.CompressFormat.JPEG, 55, out); out.toByteArray()
+                        frame.compress(Bitmap.CompressFormat.JPEG, 65, out); out.toByteArray()
                     }
                     frame.recycle()
                     val output = streamOut
-                    if (streaming.get() && output != null && bytes.size < 2_000_000) synchronized(output) {
+                    if (streaming.get() && output != null && bytes.isNotEmpty() && bytes.size < 2_000_000) synchronized(output) {
                         output.writeInt(bytes.size); output.write(bytes); output.flush()
                     }
                 } catch (_: Exception) { streaming.set(false); streamOut = null }
