@@ -256,6 +256,7 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { sendInput("BACK") }) { Text("رجوع", color = Color.White) }
                             TextButton(onClick = { sendInput("HOME") }) { Text("الرئيسية", color = Color.White) }
                             TextButton(onClick = { sendInput("RECENTS") }) { Text("التطبيقات", color = Color.White) }
+                            TextButton(onClick = { sendInput("NOTIFICATIONS") }) { Text("الإشعارات", color = Color.White) }
                             TextButton(onClick = { fullscreen = false; applyImmersiveMode(false) }) { Text("خروج", color = Red) }
                         }
                         Text("MANW • LIVE", Modifier.align(androidx.compose.ui.Alignment.BottomStart)
@@ -311,6 +312,14 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { sendInput("BACK") }, enabled = connected) { Text("رجوع") }
                             OutlinedButton(onClick = { sendInput("HOME") }, enabled = connected) { Text("الرئيسية") }
                             OutlinedButton(onClick = { sendInput("RECENTS") }, enabled = connected) { Text("التطبيقات") }
+                            OutlinedButton(onClick = { sendInput("NOTIFICATIONS") }, enabled = connected) { Text("الإشعارات") }
+                            OutlinedButton(onClick = { sendInput("QUICK_SETTINGS") }, enabled = connected) { Text("الإعدادات السريعة") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { sendInput("VOLUME_UP") }, enabled = connected) { Text("صوت +") }
+                            OutlinedButton(onClick = { sendInput("VOLUME_DOWN") }, enabled = connected) { Text("صوت −") }
+                            OutlinedButton(onClick = { sendInput("MUTE") }, enabled = connected) { Text("كتم") }
+                            OutlinedButton(onClick = { sendInput("POWER_DIALOG") }, enabled = connected) { Text("الطاقة") }
                         }
                         Text("اللمس والسحب يعملان بعد تفعيل خدمة إمكانية الوصول على الهاتف الهدف.", color = Color.Gray, fontSize = 10.sp)
                     }
