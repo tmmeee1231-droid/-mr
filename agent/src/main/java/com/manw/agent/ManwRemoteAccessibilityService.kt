@@ -1,6 +1,8 @@
 package com.manw.agent
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.provider.MediaStore
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.view.accessibility.AccessibilityEvent
@@ -12,6 +14,21 @@ class ManwRemoteAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
 
     private fun doGlobalAction(action: Int) { super.performGlobalAction(action) }
+
+    private fun launchPackage(packageName: String) {
+        if (!packageName.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+"))) return
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(launchIntent) }
+    }
+
+    private fun openCamera() {
+        val cameraIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val resolved = packageManager.resolveActivity(cameraIntent, 0) ?: return
+        cameraIntent.setPackage(resolved.activityInfo.packageName)
+        runCatching { startActivity(cameraIntent) }
+    }
 
     private fun performTypeText(value: String) {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
@@ -46,6 +63,8 @@ class ManwRemoteAccessibilityService : AccessibilityService() {
     companion object {
         @Volatile private var active: ManwRemoteAccessibilityService? = null
         fun tap(x: Float, y: Float) { active?.performTap(x, y) }
+        fun launchApp(packageName: String) { active?.launchPackage(packageName) }
+        fun openCamera() { active?.openCamera() }
         fun globalAction(action: Int) { active?.doGlobalAction(action) }
         fun typeText(value: String) { active?.performTypeText(value) }
         fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) {
