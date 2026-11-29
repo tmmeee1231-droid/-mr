@@ -1,6 +1,10 @@
 package com.manw.controller
 
 import android.graphics.BitmapFactory
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
@@ -69,6 +75,30 @@ class MainActivity : ComponentActivity() {
         commandOutput = null
     }
 
+    private fun saveScreenshot(bitmap: ImageBitmap): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "MANW_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/MANW")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }
+        val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        val saved = runCatching {
+            contentResolver.openOutputStream(uri)?.use { output ->
+                bitmap.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.JPEG, 94, output)
+            } ?: false
+        }.getOrDefault(false)
+        if (saved) {
+            contentResolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null)
+            return uri.toString()
+        }
+        contentResolver.delete(uri, null, null)
+        return null
+    }
+
     private fun sendInput(command: String) {
         runCatching {
             val output = commandOutput ?: return
@@ -102,6 +132,7 @@ class MainActivity : ComponentActivity() {
             var connected by remember { mutableStateOf(false) }
             var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
             var textToSend by remember { mutableStateOf("") }
+            var appPackage by remember { mutableStateOf("") }
 
             fun connectScreen() {
                 if (ip.isBlank() || pin.length != 6 || busy) {
@@ -321,7 +352,30 @@ class MainActivity : ComponentActivity() {
                             OutlinedButton(onClick = { sendInput("MUTE") }, enabled = connected) { Text("كتم") }
                             OutlinedButton(onClick = { sendInput("POWER_DIALOG") }, enabled = connected) { Text("الطاقة") }
                         }
-                        Text("اللمس والسحب يعملان بعد تفعيل خدمة إمكانية الوصول على الهاتف الهدف.", color = Color.Gray, fontSize = 10.sp)
+                        OutlinedTextField(
+                            value = appPackage,
+                            onValueChange = { appPackage = it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '_' }.take(120) },
+                            label = { Text("اسم حزمة التطبيق (مثال: com.whatsapp)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { if (appPackage.contains('.')) sendInput("OPEN_APP|$appPackage") },
+                                enabled = connected && appPackage.contains('.'),
+                                colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("فتح التطبيق") }
+                            OutlinedButton(onClick = { sendInput("OPEN_CAMERA") }, enabled = connected) { Text("فتح الكاميرا") }
+                            OutlinedButton(onClick = {
+                                val current = screen
+                                if (current != null) Thread {
+                                    val saved = saveScreenshot(current)
+                                    runOnUiThread {
+                                        status = if (saved != null) "تم حفظ لقطة الشاشة في Pictures/MANW" else "تعذر حفظ اللقطة على هذا الإصدار"
+                                    }
+                                }.start()
+                            }, enabled = connected && screen != null) { Text("حفظ لقطة") }
+                        }
+                        Text("فتح الكاميرا يعرض تطبيق الكاميرا على الهاتف الآخر؛ التصوير يتم من واجهته وبعلم صاحبه.", color = Color.Gray, fontSize = 10.sp)
+                        Text("اللمس والسحب وفتح التطبيقات يتطلب تفعيل خدمة إمكانية الوصول على الهاتف الهدف.", color = Color.Gray, fontSize = 10.sp)
                     }
                 }
             }
