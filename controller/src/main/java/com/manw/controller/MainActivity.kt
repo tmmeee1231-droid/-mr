@@ -114,8 +114,9 @@ class MainActivity : ComponentActivity() {
                 Thread {
                     try {
                         Socket().use { socket ->
-                            socket.connect(InetSocketAddress(ip.trim(), 45821), 5000)
-                            socket.soTimeout = 0
+                            socket.connect(InetSocketAddress(ip.trim(), 45821), 7000)
+                            socket.tcpNoDelay = true
+                            socket.soTimeout = 15000
                             streamSocket = socket
                             val input = socket.getInputStream()
                             val output = socket.getOutputStream()
@@ -126,7 +127,8 @@ class MainActivity : ComponentActivity() {
                             check(paired == "PAIRED") { if (paired == "DENIED") "رمز الربط غير صحيح" else "فشل الربط: $paired" }
                             val ready = readLine(input)
                             check(ready == "SCREEN_READY") { if (ready == "NO_PROJECTION") "وافق على مشاركة الشاشة في الهاتف الآخر أولاً" else "الشاشة غير جاهزة: $ready" }
-                            runOnUiThread { busy = false; connected = true; status = "SCREEN LIVE" }
+                            runOnUiThread { busy = false; connected = true; status = "تم الاتصال؛ في انتظار أول صورة من الهاتف..." }
+                            var firstFrame = true
                             while (!socket.isClosed) {
                                 val header = ByteArray(4)
                                 var got = 0
@@ -148,15 +150,21 @@ class MainActivity : ComponentActivity() {
                                     offset += n
                                 }
                                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
+                                if (firstFrame) {
+                                    firstFrame = false
+                                    socket.soTimeout = 0
+                                    runOnUiThread { status = "الشاشة تعمل • التحكم جاهز" }
+                                }
                                 runOnUiThread { screen = bitmap.asImageBitmap() }
                             }
                         }
                     } catch (e: Exception) {
-                        runOnUiThread { status = e.message ?: "انقطع الاتصال"; connected = false; busy = false }
+                        runOnUiThread { status = e.message ?: "انقطع الاتصال"; connected = false; busy = false; screen = null }
                     } finally {
-                        streaming.set(false)
+                        val wasActive = streaming.getAndSet(false)
                         commandOutput = null
                         streamSocket = null
+                        if (wasActive) runOnUiThread { connected = false; busy = false; screen = null; if (status == "الشاشة تعمل • التحكم جاهز" || status.startsWith("تم الاتصال")) status = "انقطع بث الشاشة؛ أعد الاتصال" }
                     }
                 }.start()
             }
@@ -259,7 +267,6 @@ class MainActivity : ComponentActivity() {
                         Text("CONTROLLER // FULL REMOTE VIEW", color = Color.LightGray, fontSize = 11.sp)
                         OutlinedTextField(phone, { value ->
                             phone = value.filter { ch -> ch.isDigit() || ch == '+' }.take(16)
-                            if (phone.length >= 8 && pin.length == 6) discoverPhone()
                         }, label = { Text("رقم الهاتف المسجّل في MANW Agent") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Button(onClick = { discoverPhone() }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("البحث عن الجهاز") }
