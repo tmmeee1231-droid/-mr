@@ -101,6 +101,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     Button(onClick = {
+                        if (!phoneSaved || phone.trim().length < 8) {
+                            message = "احفظ رقم الهاتف الصحيح أولاً"
+                        } else {
+                            startAgentService()
+                            listening = true
+                            message = "MANW يعمل الآن. افتح إعدادات نقطة الاتصال وشغّلها."
+                            val hotspotSettings = Intent("android.settings.WIFI_TETHER_SETTINGS")
+                            if (hotspotSettings.resolveActivity(packageManager) != null) {
+                                startActivity(hotspotSettings)
+                            } else {
+                                startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                        Text("تشغيل MANW وفتح إعدادات نقطة الاتصال")
+                    }
+                    Text("أندرويد يتطلب تشغيل نقطة الاتصال من إعدادات النظام؛ لن يفعّلها التطبيق سرًا.", color = Color.Gray, fontSize = 11.sp)
+                    Button(onClick = {
                         if (!listening) {
                             if (!phoneSaved || phone.trim().length < 8) {
                                 message = "احفظ رقم الهاتف الصحيح أولاً"
