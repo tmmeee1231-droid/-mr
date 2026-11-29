@@ -30,6 +30,12 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.Inet4Address
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val Red = Color(0xFFFF2638)
@@ -87,6 +93,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             var ip by remember { mutableStateOf("") }
+            var phone by remember { mutableStateOf("") }
+            var foundDevice by remember { mutableStateOf("") }
             var pin by remember { mutableStateOf("") }
             var status by remember { mutableStateOf("DISCONNECTED") }
             var busy by remember { mutableStateOf(false) }
@@ -95,9 +103,61 @@ class MainActivity : ComponentActivity() {
             var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
             var textToSend by remember { mutableStateOf("") }
 
+            fun discoverPhone() {
+                val wanted = phone.filter { it.isDigit() || it == '+' }
+                if (wanted.length < 8 || busy) {
+                    status = "اكتب رقم الهاتف المسجّل على الجهاز الآخر"
+                    return
+                }
+                busy = true
+                foundDevice = ""
+                status = "جاري البحث داخل نقطة الاتصال..."
+                Thread {
+                    var foundIp: String? = null
+                    var foundName = ""
+                    try {
+                        DatagramSocket().use { udp ->
+                            udp.broadcast = true
+                            udp.soTimeout = 2800
+                            val destinations = LinkedHashSet<InetAddress>()
+                            destinations.add(InetAddress.getByName("255.255.255.255"))
+                            runCatching {
+                                Collections.list(NetworkInterface.getNetworkInterfaces()).forEach { ni ->
+                                    ni.interfaceAddresses.mapNotNull { it.broadcast }.forEach { destinations.add(it) }
+                                }
+                            }
+                            val request = "MANW_DISCOVER|$wanted".toByteArray(Charsets.UTF_8)
+                            destinations.forEach { address ->
+                                runCatching { udp.send(DatagramPacket(request, request.size, address, 45822)) }
+                            }
+                            val buffer = ByteArray(512)
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            try {
+                                udp.receive(packet)
+                                val response = String(packet.data, packet.offset, packet.length, Charsets.UTF_8).split("|")
+                                if (response.size >= 5 && response[0] == "MANW_FOUND" && response[1] == wanted) {
+                                    foundName = response[2]
+                                    foundIp = response[3]
+                                }
+                            } catch (_: java.net.SocketTimeoutException) { }
+                        }
+                    } catch (_: Exception) { }
+                    runOnUiThread {
+                        busy = false
+                        if (foundIp != null) {
+                            ip = foundIp!!
+                            foundDevice = foundName
+                            status = "تم العثور على الجهاز: $foundName • $ip"
+                        } else {
+                            status = "لم يتم العثور عليه. تأكد أن الهاتفين على نفس نقطة الاتصال والاستقبال يعمل."
+                        }
+                    }
+                }.start()
+            }
+
             fun connectScreen() {
                 if (ip.isBlank() || pin.length != 6 || busy) {
-                    status = "أدخل IP والرمز المكوّن من 6 أرقام"
+                    status = "ابحث عن الجهاز برقم الهاتف ثم أدخل رمز الربط"
                     return
                 }
                 busy = true
@@ -193,7 +253,12 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("MANW", color = Red, fontSize = 32.sp, fontWeight = FontWeight.Black)
                         Text("CONTROLLER // FULL REMOTE VIEW", color = Color.LightGray, fontSize = 11.sp)
-                        OutlinedTextField(ip, { ip = it }, label = { Text("عنوان IP للهاتف الآخر") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                        OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) }, label = { Text("رقم الهاتف المسجّل في MANW Agent") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Button(onClick = { discoverPhone() }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("البحث عن الجهاز") }
+                            if (foundDevice.isNotBlank()) Text(foundDevice, color = Color(0xFF57E389), fontSize = 11.sp)
+                        }
+                        if (ip.isNotBlank()) Text("عنوان الجهاز المحلي: $ip", color = Color.Gray, fontSize = 11.sp)
                         OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(6) }, label = { Text("رمز الربط (6 أرقام)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { connectScreen() }, enabled = !busy && !connected,
