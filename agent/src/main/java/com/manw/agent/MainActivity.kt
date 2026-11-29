@@ -61,6 +61,8 @@ class MainActivity : ComponentActivity() {
         pinValue = prefs.getString(ManwAgentService.KEY_PIN, null)
             ?: (100000 + SecureRandom().nextInt(900000)).toString().also { prefs.edit().putString(ManwAgentService.KEY_PIN, it).apply() }
         setContent {
+            var phone by remember { mutableStateOf(prefs.getString(ManwAgentService.KEY_PHONE, "") ?: "") }
+            var phoneSaved by remember { mutableStateOf(phone.isNotBlank()) }
             var listening by remember { mutableStateOf(false) }
             var message by remember { mutableStateOf("الاستقبال متوقف") }
             var addresses by remember { mutableStateOf(localAddresses()) }
@@ -68,6 +70,22 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().background(Bg).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("MANW", color = Red, fontSize = 34.sp, fontWeight = FontWeight.Black)
                     Text("AGENT // CONSENT-BASED SCREEN SHARE", color = Color.LightGray, fontSize = 11.sp)
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("رقم الهاتف للتعرّف على الجهاز داخل نقطة الاتصال", color = Red, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16); phoneSaved = false },
+                                label = { Text("رقم الهاتف مع مفتاح الدولة") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                            )
+                            Button(onClick = {
+                                prefs.edit().putString(ManwAgentService.KEY_PHONE, phone.trim()).apply()
+                                phoneSaved = phone.trim().isNotBlank()
+                            }, enabled = phone.trim().length >= 8, colors = ButtonDefaults.buttonColors(containerColor = Red)) {
+                                Text("حفظ رقم الجهاز")
+                            }
+                            Text(if (phoneSaved) "الرقم محفوظ ويمكن اكتشاف الجهاز محليًا" else "احفظ الرقم قبل تشغيل الاستقبال", color = if (phoneSaved) Color(0xFF57E389) else Color.Gray, fontSize = 11.sp)
+                        }
+                    }
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("رمز الربط الخاص بهذا الجهاز", color = Color.LightGray)
