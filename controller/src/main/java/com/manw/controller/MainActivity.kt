@@ -103,62 +103,6 @@ class MainActivity : ComponentActivity() {
             var screen by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
             var textToSend by remember { mutableStateOf("") }
 
-            fun discoverPhone() {
-                val wanted = phone.filter { it.isDigit() || it == '+' }
-                if (wanted.length < 8 || busy) {
-                    status = "اكتب رقم الهاتف المسجّل على الجهاز الآخر"
-                    return
-                }
-                busy = true
-                foundDevice = ""
-                status = "جاري البحث داخل نقطة الاتصال..."
-                Thread {
-                    var foundIp: String? = null
-                    var foundName = ""
-                    try {
-                        DatagramSocket().use { udp ->
-                            udp.broadcast = true
-                            udp.soTimeout = 2800
-                            val destinations = LinkedHashSet<InetAddress>()
-                            destinations.add(InetAddress.getByName("255.255.255.255"))
-                            runCatching {
-                                Collections.list(NetworkInterface.getNetworkInterfaces()).forEach { ni ->
-                                    ni.interfaceAddresses.mapNotNull { it.broadcast }.forEach { destinations.add(it) }
-                                }
-                            }
-                            val request = "MANW_DISCOVER|$wanted".toByteArray(Charsets.UTF_8)
-                            destinations.forEach { address ->
-                                runCatching { udp.send(DatagramPacket(request, request.size, address, 45822)) }
-                            }
-                            val buffer = ByteArray(512)
-                            val packet = DatagramPacket(buffer, buffer.size)
-                            try {
-                                udp.receive(packet)
-                                val response = String(packet.data, packet.offset, packet.length, Charsets.UTF_8).split("|")
-                                if (response.size >= 5 && response[0] == "MANW_FOUND" && response[1] == wanted) {
-                                    foundName = response[2]
-                                    foundIp = response[3]
-                                }
-                            } catch (_: java.net.SocketTimeoutException) { }
-                        }
-                    } catch (_: Exception) { }
-                    runOnUiThread {
-                        busy = false
-                        if (foundIp != null) {
-                            ip = foundIp!!
-                            foundDevice = foundName
-                            status = "تم العثور على الجهاز: $foundName • $ip"
-                            if (pin.length == 6) {
-                                status = "تم العثور على الهاتف؛ جاري فتح التحكم تلقائيًا..."
-                                connectScreen()
-                            }
-                        } else {
-                            status = "لم يتم العثور عليه. تأكد أن الهاتفين على نفس نقطة الاتصال والاستقبال يعمل."
-                        }
-                    }
-                }.start()
-            }
-
             fun connectScreen() {
                 if (ip.isBlank() || pin.length != 6 || busy) {
                     status = "ابحث عن الجهاز برقم الهاتف ثم أدخل رمز الربط"
@@ -213,6 +157,62 @@ class MainActivity : ComponentActivity() {
                         streaming.set(false)
                         commandOutput = null
                         streamSocket = null
+                    }
+                }.start()
+            }
+
+            fun discoverPhone() {
+                val wanted = phone.filter { it.isDigit() || it == '+' }
+                if (wanted.length < 8 || busy) {
+                    status = "اكتب رقم الهاتف المسجّل على الجهاز الآخر"
+                    return
+                }
+                busy = true
+                foundDevice = ""
+                status = "جاري البحث داخل نقطة الاتصال..."
+                Thread {
+                    var foundIp: String? = null
+                    var foundName = ""
+                    try {
+                        DatagramSocket().use { udp ->
+                            udp.broadcast = true
+                            udp.soTimeout = 2800
+                            val destinations = LinkedHashSet<InetAddress>()
+                            destinations.add(InetAddress.getByName("255.255.255.255"))
+                            runCatching {
+                                Collections.list(NetworkInterface.getNetworkInterfaces()).forEach { ni ->
+                                    ni.interfaceAddresses.mapNotNull { it.broadcast }.forEach { destinations.add(it) }
+                                }
+                            }
+                            val request = "MANW_DISCOVER|$wanted".toByteArray(Charsets.UTF_8)
+                            destinations.forEach { address ->
+                                runCatching { udp.send(DatagramPacket(request, request.size, address, 45822)) }
+                            }
+                            val buffer = ByteArray(512)
+                            val packet = DatagramPacket(buffer, buffer.size)
+                            try {
+                                udp.receive(packet)
+                                val response = String(packet.data, packet.offset, packet.length, Charsets.UTF_8).split("|")
+                                if (response.size >= 5 && response[0] == "MANW_FOUND" && response[1] == wanted) {
+                                    foundName = response[2]
+                                    foundIp = response[3]
+                                }
+                            } catch (_: java.net.SocketTimeoutException) { }
+                        }
+                    } catch (_: Exception) { }
+                    runOnUiThread {
+                        busy = false
+                        if (foundIp != null) {
+                            ip = foundIp!!
+                            foundDevice = foundName
+                            status = "تم العثور على الجهاز: $foundName • $ip"
+                            if (pin.length == 6) {
+                                status = "تم العثور على الهاتف؛ جاري فتح التحكم تلقائيًا..."
+                                connectScreen()
+                            }
+                        } else {
+                            status = "لم يتم العثور عليه. تأكد أن الهاتفين على نفس نقطة الاتصال والاستقبال يعمل."
+                        }
                     }
                 }.start()
             }
