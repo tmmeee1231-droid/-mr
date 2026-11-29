@@ -102,14 +102,19 @@ class MainActivity : ComponentActivity() {
                     }
                     Button(onClick = {
                         if (!listening) {
-                            listening = true
-                            message = "الاستقبال المحلي يعمل بإشعار ظاهر"
-                            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            else startAgentService()
+                            if (!phoneSaved || phone.trim().length < 8) {
+                                message = "احفظ رقم الهاتف الصحيح أولاً"
+                            } else {
+                                listening = true
+                                message = "الاستقبال المحلي يعمل بإشعار ظاهر"
+                                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                    notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                else startAgentService()
+                            }
                         } else {
                             startService(Intent(this@MainActivity, ManwAgentService::class.java).setAction(ManwAgentService.ACTION_STOP))
-                            listening = false; message = "تم إيقاف الخدمة ومشاركة الشاشة"
+                            listening = false
+                            message = "تم إيقاف الخدمة ومشاركة الشاشة"
                         }
                     }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) {
                         Text(if (listening) "إيقاف الخدمة" else "تشغيل الاستقبال المحلي")
