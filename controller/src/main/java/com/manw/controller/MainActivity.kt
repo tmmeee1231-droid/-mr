@@ -148,6 +148,10 @@ class MainActivity : ComponentActivity() {
                             ip = foundIp!!
                             foundDevice = foundName
                             status = "تم العثور على الجهاز: $foundName • $ip"
+                            if (pin.length == 6) {
+                                status = "تم العثور على الهاتف؛ جاري فتح التحكم تلقائيًا..."
+                                connectScreen()
+                            }
                         } else {
                             status = "لم يتم العثور عليه. تأكد أن الهاتفين على نفس نقطة الاتصال والاستقبال يعمل."
                         }
@@ -253,13 +257,19 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxSize().background(Bg).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("MANW", color = Red, fontSize = 32.sp, fontWeight = FontWeight.Black)
                         Text("CONTROLLER // FULL REMOTE VIEW", color = Color.LightGray, fontSize = 11.sp)
-                        OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) }, label = { Text("رقم الهاتف المسجّل في MANW Agent") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                        OutlinedTextField(phone, { value ->
+                            phone = value.filter { ch -> ch.isDigit() || ch == '+' }.take(16)
+                            if (phone.length >= 8 && pin.length == 6) discoverPhone()
+                        }, label = { Text("رقم الهاتف المسجّل في MANW Agent") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Button(onClick = { discoverPhone() }, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("البحث عن الجهاز") }
                             if (foundDevice.isNotBlank()) Text(foundDevice, color = Color(0xFF57E389), fontSize = 11.sp)
                         }
                         if (ip.isNotBlank()) Text("عنوان الجهاز المحلي: $ip", color = Color.Gray, fontSize = 11.sp)
-                        OutlinedTextField(pin, { pin = it.filter(Char::isDigit).take(6) }, label = { Text("رمز الربط (6 أرقام)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                        OutlinedTextField(pin, { value ->
+                            pin = value.filter(Char::isDigit).take(6)
+                            if (phone.filter { ch -> ch.isDigit() || ch == '+' }.length >= 8 && pin.length == 6) discoverPhone()
+                        }, label = { Text("رمز الربط (6 أرقام)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { connectScreen() }, enabled = !busy && !connected,
                                 colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text(if (busy) "جاري الاتصال" else "فتح الشاشة") }
