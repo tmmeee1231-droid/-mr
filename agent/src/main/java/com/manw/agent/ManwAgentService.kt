@@ -54,10 +54,15 @@ class ManwAgentService : Service() {
             intent?.getParcelableExtra(EXTRA_PROJECTION_DATA, Intent::class.java)
         else @Suppress("DEPRECATION") (intent?.getParcelableExtra(EXTRA_PROJECTION_DATA))
         val wantsProjection = intent?.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED) == Activity.RESULT_OK && projectionData != null
+        val stopIntent = PendingIntent.getService(
+            this, 0, Intent(this, ManwAgentService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("MANW Agent نشط")
-            .setContentText(if (wantsProjection) "مشاركة الشاشة نشطة • أوقفها من التطبيق" else "استقبال محلي ظاهر للمستخدم")
+            .setContentText(if (wantsProjection) "مشاركة الشاشة نشطة" else "استقبال محلي ظاهر للمستخدم")
+            .addAction(android.R.drawable.ic_media_pause, "إيقاف", stopIntent)
             .setOngoing(true).build()
         if (Build.VERSION.SDK_INT >= 29) {
             var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
