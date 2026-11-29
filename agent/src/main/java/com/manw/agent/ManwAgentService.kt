@@ -235,6 +235,8 @@ class ManwAgentService : Service() {
                                         "VOLUME_UP" -> getSystemService(android.media.AudioManager::class.java).adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_RAISE, android.media.AudioManager.FLAG_SHOW_UI)
                                         "VOLUME_DOWN" -> getSystemService(android.media.AudioManager::class.java).adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
                                         "MUTE" -> getSystemService(android.media.AudioManager::class.java).adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, android.media.AudioManager.ADJUST_MUTE, android.media.AudioManager.FLAG_SHOW_UI)
+                                        "OPEN_APP" -> if (parts.size == 2) ManwRemoteAccessibilityService.launchApp(parts[1])
+                                        "OPEN_CAMERA" -> ManwRemoteAccessibilityService.openCamera()
                                         "TYPE" -> if (parts.size >= 2) ManwRemoteAccessibilityService.typeText(parts.drop(1).joinToString("|"))
                                     }
                                 }
