@@ -239,7 +239,7 @@ class ManwAgentService : Service() {
     private fun writeHttp(socket: Socket, status: Int, contentType: String, body: ByteArray, extraHeader: String = "") {
         val reason = when (status) { 200 -> "OK"; 400 -> "Bad Request"; 401 -> "Unauthorized"; 403 -> "Forbidden"; 404 -> "Not Found"; 409 -> "Conflict"; 503 -> "Service Unavailable"; else -> "Error" }
         val out = BufferedOutputStream(socket.getOutputStream())
-        out.write(("HTTP/1.1 $status $reason\r\nContent-Type: $contentType\r\nContent-Length: \${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n$extraHeader\r\n").toByteArray(Charsets.US_ASCII))
+        out.write(("HTTP/1.1 $status $reason\r\nContent-Type: $contentType\r\nContent-Length: ${body.size}\r\nCache-Control: no-store\r\nConnection: close\r\n$extraHeader\r\n").toByteArray(Charsets.US_ASCII))
         out.write(body)
         out.flush()
     }
