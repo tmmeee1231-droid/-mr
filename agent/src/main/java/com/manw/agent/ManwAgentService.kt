@@ -339,7 +339,7 @@ class ManwAgentService : Service() {
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 0%,#3b0711 0,#12070c 34%,#050507 78%);color:#f6edf0;font-family:Arial,Tahoma,sans-serif;min-height:100vh}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.17;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,0,35,.12) 4px,transparent 5px);z-index:0}
-body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.19;background:url('/wallpaper') center 12%/cover fixed no-repeat;z-index:0}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.19;background:var(--site-wallpaper,url('/wallpaper')) center 12%/cover no-repeat;z-index:0}
 header{position:sticky;top:0;z-index:3;padding:14px 16px;background:rgba(5,4,7,.94);border-bottom:1px solid #8e1228;box-shadow:0 5px 28px #000}
 .brand{font-size:clamp(19px,5vw,28px);font-weight:900;color:#ff3049;text-shadow:0 0 14px #b00025;letter-spacing:1px}
 .sub{font-size:10px;color:#bbaab0;letter-spacing:2px;margin-top:4px}
@@ -404,8 +404,8 @@ let frameTimer=null,frameBusy=false,lastObjectUrl=null,gestureStart=null;
 const $=id=>document.getElementById(id);
 function closePrompt(){$('fullPrompt').classList.add('hidden')}
 function toggleSettings(){$('settings').classList.toggle('hidden')}
-async function uploadWallpaper(){const f=$('wallpaperFile').files[0];if(!f){$('wallpaperStatus').textContent='اختار صورة الأول';return}if(f.size>5*1024*1024){$('wallpaperStatus').textContent='حجم الصورة أكبر من 5 ميجابايت';return}try{const r=await fetch('/api/wallpaper',{method:'POST',headers:{'Content-Type':f.type},body:f,cache:'no-store'});if(!r.ok)throw Error('تعذر حفظ الخلفية');document.body.style.backgroundImage='url(/wallpaper?ts='+Date.now()+')';$('wallpaperStatus').textContent='تم حفظ الخلفية بنجاح'}catch(e){$('wallpaperStatus').textContent=e.message}}
-async function resetWallpaper(){try{const r=await fetch('/api/wallpaper-reset',{method:'POST',cache:'no-store'});if(!r.ok)throw Error('تعذر استعادة الخلفية');document.body.style.backgroundImage='';$('wallpaperStatus').textContent='تمت استعادة الخلفية الأصلية'}catch(e){$('wallpaperStatus').textContent=e.message}}
+async function uploadWallpaper(){const f=$('wallpaperFile').files[0];if(!f){$('wallpaperStatus').textContent='اختار صورة الأول';return}if(f.size>5*1024*1024){$('wallpaperStatus').textContent='حجم الصورة أكبر من 5 ميجابايت';return}try{const r=await fetch('/api/wallpaper',{method:'POST',headers:{'Content-Type':f.type},body:f,cache:'no-store'});if(!r.ok)throw Error('تعذر حفظ الخلفية');document.body.style.setProperty('--site-wallpaper','url(/wallpaper?ts='+Date.now()+')');$('wallpaperStatus').textContent='تم حفظ الخلفية بنجاح'}catch(e){$('wallpaperStatus').textContent=e.message}}
+async function resetWallpaper(){try{const r=await fetch('/api/wallpaper-reset',{method:'POST',cache:'no-store'});if(!r.ok)throw Error('تعذر استعادة الخلفية');document.body.style.removeProperty('--site-wallpaper');$('wallpaperStatus').textContent='تمت استعادة الخلفية الأصلية'}catch(e){$('wallpaperStatus').textContent=e.message}}
 async function enterFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}closePrompt()}
 function setScale(v){$('scale').value=v;$('scaleValue').textContent=v+'%';$('screen').style.width=v+'%'}
 function setSpeed(v){$('speed').value=v;$('speedValue').textContent=v+'ms';if(frameTimer){clearInterval(frameTimer);frameTimer=setInterval(refresh,Number(v))}}
