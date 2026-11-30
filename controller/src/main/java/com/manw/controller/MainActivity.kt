@@ -10,21 +10,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.awaitEachGesture
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,30 @@ import java.util.concurrent.atomic.AtomicBoolean
 private val Red = Color(0xFFFF2638)
 private val Bg = Color(0xFF070709)
 private val Panel = Color(0xFF171014)
+
+// Handle taps and drags in one pointer detector so the tap recognizer cannot
+// consume the down event before the swipe recognizer sees it.
+private fun Modifier.remoteTouch(send: (String) -> Unit): Modifier = pointerInput(send) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        var end = down.position
+        var moved = false
+        do {
+            val event = awaitPointerEvent()
+            val change = event.changes.first()
+            end = change.position
+            if ((end - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+            change.consume()
+        } while (event.changes.any { it.pressed })
+        if (size.width > 0 && size.height > 0) {
+            val x1 = (down.position.x / size.width).coerceIn(0f, 1f)
+            val y1 = (down.position.y / size.height).coerceIn(0f, 1f)
+            val x2 = (end.x / size.width).coerceIn(0f, 1f)
+            val y2 = (end.y / size.height).coerceIn(0f, 1f)
+            if (moved) send("SWIPE|$x1|$y1|$x2|$y2|400") else send("TAP|$x1|$y1")
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
     @Volatile private var streamSocket: Socket? = null
@@ -261,23 +286,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().background(Color.Black)) {
                         screen?.let { bitmap ->
                             Image(bitmap, contentDescription = "شاشة الهاتف البعيد",
-                                modifier = Modifier.fillMaxSize()
-                                    .pointerInput(Unit) {
-                                        detectTapGestures { p ->
-                                            sendInput("TAP|"+(p.x/size.width)+"|"+(p.y/size.height))
-                                        }
-                                    }
-                                    .pointerInput(Unit) {
-                                        var start = Offset.Zero
-                                        var end = Offset.Zero
-                                        detectDragGestures(
-                                            onDragStart = { start = it; end = it },
-                                            onDrag = { change, _ -> end = change.position },
-                                            onDragEnd = {
-                                                sendInput("SWIPE|"+(start.x/size.width)+"|"+(start.y/size.height)+"|"+(end.x/size.width)+"|"+(end.y/size.height)+"|400")
-                                            }
-                                        )
-                                    },
+                                modifier = Modifier.fillMaxSize().remoteTouch(::sendInput),
                                 contentScale = ContentScale.FillBounds
                             )
                         }
@@ -320,17 +329,7 @@ class MainActivity : ComponentActivity() {
                             Box(Modifier.fillMaxSize().padding(4.dp)) {
                                 if (screen != null) {
                                     Image(screen!!, contentDescription = "شاشة الهاتف",
-                                        modifier = Modifier.fillMaxSize()
-                                            .pointerInput(Unit) {
-                                                detectTapGestures { p -> sendInput("TAP|"+(p.x/size.width)+"|"+(p.y/size.height)) }
-                                            }
-                                            .pointerInput(Unit) {
-                                                var start = Offset.Zero
-                                                var end = Offset.Zero
-                                                detectDragGestures(onDragStart = { start = it; end = it },
-                                                    onDrag = { change, _ -> end = change.position },
-                                                    onDragEnd = { sendInput("SWIPE|"+(start.x/size.width)+"|"+(start.y/size.height)+"|"+(end.x/size.width)+"|"+(end.y/size.height)+"|400") })
-                                            }, contentScale = ContentScale.FillBounds)
+                                        modifier = Modifier.fillMaxSize().remoteTouch(::sendInput), contentScale = ContentScale.FillBounds)
                                 } else Text("ستظهر الشاشة هنا بعد موافقة صاحب الهاتف", color = Color.Gray)
                             }
                         }
