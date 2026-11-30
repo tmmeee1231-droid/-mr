@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.util.Log
 import java.io.DataOutputStream
 import java.net.ServerSocket
 import java.net.Socket
@@ -81,10 +82,10 @@ class ManwAgentService : Service() {
             val mp = manager.getMediaProjection(resultCode, data)
             projection = mp
             val metrics = resources.displayMetrics
-            val width = metrics.widthPixels.coerceAtMost(1280)
+            val width = metrics.widthPixels.coerceAtMost(960)
             val height = (width.toFloat() * metrics.heightPixels / metrics.widthPixels).toInt().coerceAtLeast(1)
             val density = metrics.densityDpi
-            val imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 2)
+            val imageReader = ImageReader.newInstance(width, height, android.graphics.PixelFormat.RGBA_8888, 3)
             reader = imageReader
             imageThread = HandlerThread("MANW-Screen-Capture").also { it.start() }
             val handler = Handler(imageThread!!.looper)
@@ -103,7 +104,7 @@ class ManwAgentService : Service() {
                     val rowStride = plane.rowStride
                     val pixels = IntArray(width * height)
                     for (y in 0 until height) {
-                        val rowStart = y * rowStride
+                        val rowStart = buffer.position() + y * rowStride
                         for (x in 0 until width) {
                             val index = rowStart + x * pixelStride
                             val red = buffer.get(index).toInt() and 0xff
@@ -115,19 +116,19 @@ class ManwAgentService : Service() {
                     }
                     val frame = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
                     val bytes = java.io.ByteArrayOutputStream().use { out ->
-                        frame.compress(Bitmap.CompressFormat.JPEG, 65, out); out.toByteArray()
+                        frame.compress(Bitmap.CompressFormat.JPEG, 55, out); out.toByteArray()
                     }
                     frame.recycle()
                     val output = streamOut
                     if (streaming.get() && output != null && bytes.isNotEmpty() && bytes.size < 2_000_000) synchronized(output) {
                         output.writeInt(bytes.size); output.write(bytes); output.flush()
                     }
-                } catch (_: Exception) { streaming.set(false); streamOut = null }
+                } catch (error: Exception) { Log.e("MANW", "Screen frame capture/encode failed", error) }
                 finally { image.close() }
             }, handler)
             virtualDisplay = mp.createVirtualDisplay("MANW-Screen", width, height, density,
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.surface, null, handler)
-        } catch (_: Exception) { stopProjection() }
+        } catch (error: Exception) { Log.e("MANW", "MediaProjection initialization failed", error); stopProjection() }
     }
 
     private fun startServer() {
