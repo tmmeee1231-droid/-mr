@@ -19,6 +19,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -109,7 +111,7 @@ class MainActivity : ComponentActivity() {
             var settingsOpen by remember { mutableStateOf(false) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
                 if (!unlocked) {
-                    Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
                         Text("☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫", color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
                         Spacer(Modifier.height(24.dp))
                         Text("أدخل كلمة سر التطبيق", color = Color.White, fontSize = 18.sp)
@@ -141,7 +143,7 @@ class MainActivity : ComponentActivity() {
                             contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.34f))
                     }
                     Column(
-                        Modifier.fillMaxSize().background(Color(0x99070709)).padding(18.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().background(Color(0x99070709)).padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                     Text("☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫", color = Red, fontSize = 27.sp, fontWeight = FontWeight.Black)
