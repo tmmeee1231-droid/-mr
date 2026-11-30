@@ -223,8 +223,16 @@ class ManwAgentService : Service() {
                         if (!type.startsWith("image/") || offset < 4 || offset >= maxBody) {
                             writeHttp(socket, 400, "application/json", """{"ok":false,"error":"اختر صورة صالحة أقل من 5 ميجابايت"}""")
                         } else {
-                            java.io.File(filesDir, "site_wallpaper").writeBytes(bodyBytes.copyOf(offset))
-                            writeHttp(socket, 200, "application/json", """{"ok":true}""")
+                            val decoded = android.graphics.BitmapFactory.decodeByteArray(bodyBytes, 0, offset)
+                            if (decoded == null) {
+                                writeHttp(socket, 400, "application/json", """{"ok":false,"error":"ملف الصورة غير صالح"}""")
+                            } else {
+                                java.io.File(filesDir, "site_wallpaper").outputStream().use { out ->
+                                    decoded.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                                }
+                                decoded.recycle()
+                                writeHttp(socket, 200, "application/json", """{"ok":true}""")
+                            }
                         }
                     }
                     method == "GET" && path == "/wallpaper.svg" -> writeHttp(socket, 200, "image/svg+xml; charset=utf-8", wallpaperSvg())
