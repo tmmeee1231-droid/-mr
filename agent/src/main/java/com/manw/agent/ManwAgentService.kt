@@ -359,6 +359,7 @@ footer{text-align:center;color:#8d777e;font-size:10px;padding:20px;letter-spacin
 </div></div>
 <div class="panel"><div class="row"><h2 style="flex:1">الشاشة المباشرة</h2><button class="alt" onclick="enterFullscreen()">⛶ ملء الشاشة</button></div>
  <div class="scale-row"><span class="hint">حجم العرض</span><input id="scale" type="range" min="50" max="150" step="5" value="100" oninput="setScale(this.value)"><span id="scaleValue" class="scale-value">100%</span></div>
+ <div class="scale-row"><span class="hint">سرعة التحديث</span><input id="speed" type="range" min="150" max="500" step="25" value="180" oninput="setSpeed(this.value)"><span id="speedValue" class="scale-value">180ms</span></div>
  <div class="row" style="margin-bottom:8px"><button class="alt" onclick="setScale(75)">75%</button><button class="alt" onclick="setScale(100)">100%</button><button class="alt" onclick="setScale(125)">125%</button><button class="alt" onclick="setScale(150)">150%</button></div>
  <div class="screen-wrap" id="screenWrap"><img id="screen" class="screen" alt="بث شاشة الهاتف"></div>
  <p class="status" id="status">بانتظار موافقة مشاركة الشاشة...</p><p class="hint">المس الشاشة للنقر واسحب لتنفيذ حركة سحب. غيّر حجم العرض من شريط التحكم أعلاه.</p>
@@ -372,8 +373,9 @@ const $=id=>document.getElementById(id);
 function closePrompt(){$('fullPrompt').classList.add('hidden')}
 async function enterFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}closePrompt()}
 function setScale(v){$('scale').value=v;$('scaleValue').textContent=v+'%';$('screen').style.width=v+'%'}
+function setSpeed(v){$('speed').value=v;$('speedValue').textContent=v+'ms';if(frameTimer){clearInterval(frameTimer);frameTimer=setInterval(refresh,Number(v))}}
 async function login(){const pin=$('pin').value.trim();if(!/^\d{6}$/.test(pin)){$('loginStatus').textContent='أدخل رمزًا صحيحًا من 6 أرقام';return}
-try{const r=await fetch('/api/auth',{method:'POST',body:pin,cache:'no-store'});if(!r.ok)throw Error('رمز الربط غير صحيح');$('login').classList.add('hidden');$('controls').classList.remove('hidden');closePrompt();setScale(100);refresh();frameTimer=setInterval(refresh,220);$('status').textContent='اتصال مباشر • جاهز للتحكم'}catch(e){$('loginStatus').textContent=e.message}}
+try{const r=await fetch('/api/auth',{method:'POST',body:pin,cache:'no-store'});if(!r.ok)throw Error('رمز الربط غير صحيح');$('login').classList.add('hidden');$('controls').classList.remove('hidden');closePrompt();setScale(100);refresh();frameTimer=setInterval(refresh,180);$('status').textContent='اتصال مباشر • جاهز للتحكم'}catch(e){$('loginStatus').textContent=e.message}}
 async function refresh(){if(frameBusy)return;frameBusy=true;try{const r=await fetch('/api/frame?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('انتظر موافقة مشاركة الشاشة');const blob=await r.blob();const url=URL.createObjectURL(blob);const old=lastObjectUrl;lastObjectUrl=url;$('screen').onload=()=>{if(old)URL.revokeObjectURL(old)};$('screen').src=url}catch(e){$('status').textContent=e.message}finally{frameBusy=false}}
 async function cmd(c){try{const r=await fetch('/api/cmd',{method:'POST',body:c,cache:'no-store'});if(!r.ok)throw Error('تعذر تنفيذ الأمر؛ افحص إذن التحكم');$('status').textContent='تم تنفيذ الأمر'}catch(e){$('status').textContent=e.message}}
 function openApp(){const p=$('app').value.trim();if(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(p))cmd('OPEN_APP|'+p);else $('status').textContent='اسم الحزمة غير صحيح'}
