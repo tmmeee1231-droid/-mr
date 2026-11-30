@@ -62,11 +62,11 @@ class ManwRemoteAccessibilityService : AccessibilityService() {
 
     companion object {
         @Volatile private var active: ManwRemoteAccessibilityService? = null
-        fun tap(x: Float, y: Float) { active?.performTap(x, y) }
-        fun launchApp(packageName: String) { active?.launchPackage(packageName) }
-        fun openCamera() { active?.openCamera() }
-        fun globalAction(action: Int) { active?.doGlobalAction(action) }
-        fun typeText(value: String) { active?.performTypeText(value) }
+        fun tap(x: Float, y: Float): Boolean { val service = active ?: return false; service.performTap(x, y); return true }
+        fun launchApp(packageName: String): Boolean { val service = active ?: return false; service.launchPackage(packageName); return true }
+        fun openCamera(): Boolean { val service = active ?: return false; service.openCamera(); return true }
+        fun globalAction(action: Int): Boolean { val service = active ?: return false; service.doGlobalAction(action); return true }
+        fun typeText(value: String): Boolean { val service = active ?: return false; service.performTypeText(value); return true }
         fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) {
             active?.performSwipe(x1, y1, x2, y2, duration)
         }
