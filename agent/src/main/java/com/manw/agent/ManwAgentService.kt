@@ -402,7 +402,7 @@ img.addEventListener('pointerup',e=>{if(!start)return;const r=img.getBoundingCli
     }
 
     private fun stopProjection() {
-        streaming.set(false); streamOut = null
+        streaming.set(false); streamOut = null; latestFrame = null
         runCatching { virtualDisplay?.release() }; virtualDisplay = null
         runCatching { reader?.close() }; reader = null
         runCatching { projection?.stop() }; projection = null
