@@ -102,8 +102,8 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(12.dp))
                         Button(onClick = {
                             val digest = java.security.MessageDigest.getInstance("SHA-256")
-                                .digest(password.toByteArray()).joinToString("") { "%02x".format(it) }
-                            if (digest == "c1e50b35e7b28f887e7cd7816fef901e1b55cec9f348e9754a575de197c00ce7") {
+                                .digest(("MANW::2026::local::" + password).toByteArray()).joinToString("") { "%02x".format(it) }
+                            if (digest == "35337c984d42bc8ce20b5539512e1e1835bda0f2d1a436044f28357db76e8706") {
                                 unlocked = true; password = ""; passwordError = ""
                             } else passwordError = "كلمة السر غير صحيحة"
                         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("دخول") }
