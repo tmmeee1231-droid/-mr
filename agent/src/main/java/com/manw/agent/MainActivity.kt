@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -50,6 +53,20 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
         }
     }
+    private val wallpaperPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) runCatching {
+            contentResolver.openInputStream(uri)?.use { input ->
+                java.io.File(filesDir, "app_wallpaper").outputStream().use { output -> input.copyTo(output) }
+            }
+            recreate()
+        }
+    }
+    private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching {
+            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            prefs.edit().putString("selected_audio_uri", uri.toString()).apply()
+        }
+    }
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startLocalService()
     }
@@ -89,6 +106,7 @@ class MainActivity : ComponentActivity() {
             var unlocked by remember { mutableStateOf(false) }
             var password by remember { mutableStateOf("") }
             var passwordError by remember { mutableStateOf("") }
+            var settingsOpen by remember { mutableStateOf(false) }
             MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
                 if (!unlocked) {
                     Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -111,18 +129,40 @@ class MainActivity : ComponentActivity() {
                     }
                 } else {
                 Box(Modifier.fillMaxSize().background(Bg)) {
-                    Image(
-                        painter = painterResource(id = R.drawable.manw_hacker_bg),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().alpha(0.34f)
-                    )
+                    val appWallpaper = java.io.File(filesDir, "app_wallpaper")
+                    val customBitmap = remember(appWallpaper.exists(), appWallpaper.lastModified()) {
+                        if (appWallpaper.exists()) runCatching { BitmapFactory.decodeFile(appWallpaper.absolutePath)?.asImageBitmap() }.getOrNull() else null
+                    }
+                    if (customBitmap != null) {
+                        Image(bitmap = customBitmap, contentDescription = "خلفية التطبيق", contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().alpha(0.42f))
+                    } else {
+                        Image(painter = painterResource(id = R.drawable.manw_hacker_bg), contentDescription = null,
+                            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().alpha(0.34f))
+                    }
                     Column(
                         Modifier.fillMaxSize().background(Color(0x99070709)).padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                     Text("☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫", color = Red, fontSize = 27.sp, fontWeight = FontWeight.Black)
                     Text("LOCAL CONTROL TERMINAL // NO INTERNET", color = Color.LightGray, fontSize = 11.sp)
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("الإعدادات", color = Red, fontWeight = FontWeight.Bold)
+                                TextButton(onClick = { settingsOpen = !settingsOpen }) { Text(if (settingsOpen) "إغلاق" else "فتح الإعدادات", color = Color.White) }
+                            }
+                            if (settingsOpen) {
+                                OutlinedButton(onClick = { wallpaperPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("تغيير خلفية التطبيق", color = Red)
+                                }
+                                OutlinedButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("اختيار ملف الصوت للموقع", color = Red)
+                                }
+                                Text("يتم حفظ الخلفية وملف الصوت على هذا الهاتف. تشغيل الصوت وإيقافه يتم من لوحة الموقع بعد اختيار الملف هنا.", color = Color.Gray, fontSize = 11.sp)
+                            }
+                        }
+                    }
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("رابط لوحة التحكم", color = Red, fontWeight = FontWeight.Bold)
