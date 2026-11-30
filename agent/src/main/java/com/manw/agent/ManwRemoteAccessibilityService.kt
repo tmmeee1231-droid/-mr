@@ -67,8 +67,10 @@ class ManwRemoteAccessibilityService : AccessibilityService() {
         fun openCamera(): Boolean { val service = active ?: return false; service.openCamera(); return true }
         fun globalAction(action: Int): Boolean { val service = active ?: return false; service.doGlobalAction(action); return true }
         fun typeText(value: String): Boolean { val service = active ?: return false; service.performTypeText(value); return true }
-        fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long) {
-            active?.performSwipe(x1, y1, x2, y2, duration)
+        fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, duration: Long): Boolean {
+            val service = active ?: return false
+            service.performSwipe(x1, y1, x2, y2, duration)
+            return true
         }
     }
 }
