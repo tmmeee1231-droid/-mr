@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.ImageReader
+import android.media.MediaPlayer
+import android.net.Uri
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
@@ -40,6 +42,7 @@ class ManwAgentService : Service() {
     @Volatile private var streamOut: DataOutputStream? = null
     private var imageThread: HandlerThread? = null
     private val streaming = AtomicBoolean(false)
+    @Volatile private var audioPlayer: MediaPlayer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -49,6 +52,11 @@ class ManwAgentService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_AUDIO_PLAY -> { playSelectedAudio(); return START_STICKY }
+            ACTION_AUDIO_PAUSE -> { runCatching { audioPlayer?.pause() }; return START_STICKY }
+            ACTION_AUDIO_STOP -> { stopAudio(); return START_STICKY }
+        }
         if (intent?.action == ACTION_STOP) {
             stopAll()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -243,6 +251,17 @@ class ManwAgentService : Service() {
                                 "Set-Cookie: MANW=$expected; Path=/; SameSite=Strict")
                         } else writeHttp(socket, 401, "application/json", """{"ok":false,"error":"رمز الربط غير صحيح"}""")
                     }
+                    method == "POST" && path == "/api/audio" -> {
+                        if (!authorized(headers)) { writeHttp(socket, 401, "application/json", """{"ok":false}"""); return }
+                        val ok = when (body) {
+                            "PLAY" -> playSelectedAudio()
+                            "PAUSE" -> runCatching { audioPlayer?.pause(); audioPlayer != null }.getOrDefault(false)
+                            "STOP" -> { stopAudio(); true }
+                            else -> false
+                        }
+                        writeHttp(socket, if (ok) 200 else 409, "application/json",
+                            if (ok) """{"ok":true}""" else """{"ok":false,"error":"اختار ملف صوت من إعدادات التطبيق أولاً"}""")
+                    }
                     method == "GET" && path == "/api/frame" -> {
                         if (!authorized(headers)) { writeHttp(socket, 401, "text/plain", "Unauthorized"); return }
                         val frame = latestFrame
@@ -260,6 +279,30 @@ class ManwAgentService : Service() {
                 }
             } catch (error: Exception) { Log.w("MANW", "Web request ended", error) }
         }
+    }
+
+    private fun playSelectedAudio(): Boolean {
+        val uriText = getSharedPreferences(PREFS, MODE_PRIVATE).getString("selected_audio_uri", null) ?: return false
+        return try {
+            stopAudio()
+            val player = MediaPlayer()
+            player.setDataSource(this, Uri.parse(uriText))
+            player.setOnCompletionListener { stopAudio() }
+            player.prepare()
+            player.start()
+            audioPlayer = player
+            true
+        } catch (error: Exception) {
+            Log.e("MANW", "Audio playback failed", error)
+            stopAudio()
+            false
+        }
+    }
+
+    private fun stopAudio() {
+        runCatching { audioPlayer?.stop() }
+        runCatching { audioPlayer?.release() }
+        audioPlayer = null
     }
 
     private fun authorized(headers: Map<String, String>): Boolean {
@@ -382,6 +425,7 @@ footer{text-align:center;color:#8d777e;font-size:10px;padding:20px;letter-spacin
 <div class="panel"><div class="row"><h2 style="flex:1">الإعدادات</h2><button class="alt" onclick="toggleSettings()">⚙ الإعدادات</button></div>
 <div id="settings" class="hidden"><p class="hint">غيّر خلفية الموقع بصورة من جهازك. سيتم حفظها على الهاتف المستهدف حتى تغيّرها مرة أخرى.</p>
 <input id="wallpaperFile" type="file" accept="image/*"><div class="row"><button onclick="uploadWallpaper()">حفظ الخلفية</button><button class="alt" onclick="resetWallpaper()">استعادة الخلفية الأصلية</button></div><div id="wallpaperStatus" class="status"></div></div></div>
+<div class="panel"><h2>الصوت على الهاتف</h2><p class="hint">اختار ملفًا صوتيًا من إعدادات التطبيق على الهاتف المستهدف، ثم شغّله أو أوقفه من هنا.</p><div class="row"><button onclick="audioCmd('PLAY')">▶ تشغيل الصوت</button><button class="alt" onclick="audioCmd('PAUSE')">⏸ إيقاف مؤقت</button><button class="alt" onclick="audioCmd('STOP')">■ إيقاف</button></div><div id="audioStatus" class="status"></div></div>
 <div class="panel"><h2>لوحة الأوامر</h2><div class="control-grid">
  <div class="row"><button class="alt" onclick="cmd('BACK')">رجوع</button><button class="alt" onclick="cmd('HOME')">الرئيسية</button><button class="alt" onclick="cmd('RECENTS')">التطبيقات الأخيرة</button></div>
  <div class="row"><button class="alt" onclick="cmd('NOTIFICATIONS')">الإشعارات</button><button class="alt" onclick="cmd('QUICK_SETTINGS')">الإعدادات السريعة</button><button class="alt" onclick="cmd('POWER_DIALOG')">قائمة الطاقة</button></div>
@@ -406,6 +450,7 @@ function closePrompt(){$('fullPrompt').classList.add('hidden')}
 function toggleSettings(){$('settings').classList.toggle('hidden')}
 async function uploadWallpaper(){const f=$('wallpaperFile').files[0];if(!f){$('wallpaperStatus').textContent='اختار صورة الأول';return}if(f.size>5*1024*1024){$('wallpaperStatus').textContent='حجم الصورة أكبر من 5 ميجابايت';return}try{const r=await fetch('/api/wallpaper',{method:'POST',headers:{'Content-Type':f.type},body:f,cache:'no-store'});if(!r.ok)throw Error('تعذر حفظ الخلفية');document.body.style.setProperty('--site-wallpaper','url(/wallpaper?ts='+Date.now()+')');$('wallpaperStatus').textContent='تم حفظ الخلفية بنجاح'}catch(e){$('wallpaperStatus').textContent=e.message}}
 async function resetWallpaper(){try{const r=await fetch('/api/wallpaper-reset',{method:'POST',cache:'no-store'});if(!r.ok)throw Error('تعذر استعادة الخلفية');document.body.style.removeProperty('--site-wallpaper');$('wallpaperStatus').textContent='تمت استعادة الخلفية الأصلية'}catch(e){$('wallpaperStatus').textContent=e.message}}
+async function audioCmd(action){try{const r=await fetch('/api/audio',{method:'POST',body:action,cache:'no-store'});const j=await r.json();if(!r.ok)throw Error(j.error||'تعذر تشغيل الصوت');$('audioStatus').textContent=action==='PLAY'?'الصوت يعمل على الهاتف':action==='PAUSE'?'تم إيقاف الصوت مؤقتًا':'تم إيقاف الصوت'}catch(e){$('audioStatus').textContent=e.message}}
 async function enterFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}closePrompt()}
 function setScale(v){$('scale').value=v;$('scaleValue').textContent=v+'%';$('screen').style.width=v+'%'}
 function setSpeed(v){$('speed').value=v;$('speedValue').textContent=v+'ms';if(frameTimer){clearInterval(frameTimer);frameTimer=setInterval(refresh,Number(v))}}
@@ -538,6 +583,7 @@ img.addEventListener('pointercancel',()=>gestureStart=null);img.addEventListener
     }
 
     private fun stopAll() {
+        stopAudio()
         stopProjection()
         runCatching { server?.close() }; server = null; worker = null
         runCatching { httpServer?.close() }; httpServer = null; httpWorker = null
