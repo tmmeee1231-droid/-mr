@@ -52,11 +52,6 @@ class ManwAgentService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_AUDIO_PLAY -> { playSelectedAudio(); return START_STICKY }
-            ACTION_AUDIO_PAUSE -> { runCatching { audioPlayer?.pause() }; return START_STICKY }
-            ACTION_AUDIO_STOP -> { stopAudio(); return START_STICKY }
-        }
         if (intent?.action == ACTION_STOP) {
             stopAll()
             stopForeground(STOP_FOREGROUND_REMOVE)
