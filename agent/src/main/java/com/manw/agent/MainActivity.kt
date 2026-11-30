@@ -14,12 +14,16 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,12 +87,19 @@ class MainActivity : ComponentActivity() {
             var urls by remember { mutableStateOf(localUrls()) }
             var message by remember { mutableStateOf("جاهز للتشغيل") }
             MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
-                Column(
-                    Modifier.fillMaxSize().background(Bg).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Text("MANW", color = Red, fontSize = 36.sp, fontWeight = FontWeight.Black)
-                    Text("LOCAL WEB CONTROL // NO INTERNET", color = Color.LightGray, fontSize = 11.sp)
+                Box(Modifier.fillMaxSize().background(Bg)) {
+                    Image(
+                        painter = painterResource(id = R.drawable.manw_hacker_bg),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().alpha(0.34f)
+                    )
+                    Column(
+                        Modifier.fillMaxSize().background(Color(0x99070709)).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                    Text("☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫", color = Red, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                    Text("LOCAL CONTROL TERMINAL // NO INTERNET", color = Color.LightGray, fontSize = 11.sp)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("رابط لوحة التحكم", color = Red, fontWeight = FontWeight.Bold)
@@ -140,6 +151,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Text("لا يبدأ بث الشاشة إلا بعد موافقتك من نافذة أندرويد. التحكم باللمس يتطلب تفعيل خدمة إمكانية الوصول يدويًا. يظهر إشعار دائم أثناء التشغيل.", color = Color.Gray, fontSize = 11.sp)
                     Text(message, color = Color(0xFF57E389), fontSize = 13.sp)
+                    }
                 }
             }
         }
