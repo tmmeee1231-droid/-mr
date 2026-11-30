@@ -86,7 +86,30 @@ class MainActivity : ComponentActivity() {
         setContent {
             var urls by remember { mutableStateOf(localUrls()) }
             var message by remember { mutableStateOf("جاهز للتشغيل") }
+            var unlocked by remember { mutableStateOf(false) }
+            var password by remember { mutableStateOf("") }
+            var passwordError by remember { mutableStateOf("") }
             MaterialTheme(colorScheme = darkColorScheme(primary = Red, background = Bg, surface = Panel)) {
+                if (!unlocked) {
+                    Column(Modifier.fillMaxSize().background(Bg).padding(24.dp), verticalArrangement = Arrangement.Center) {
+                        Text("☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫", color = Red, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                        Spacer(Modifier.height(24.dp))
+                        Text("أدخل كلمة سر التطبيق", color = Color.White, fontSize = 18.sp)
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedTextField(value = password, onValueChange = { password = it; passwordError = "" },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("كلمة السر") },
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        Spacer(Modifier.height(12.dp))
+                        Button(onClick = {
+                            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(password.toByteArray()).joinToString("") { "%02x".format(it) }
+                            if (digest == "c1e50b35e7b28f887e7cd7816fef901e1b55cec9f348e9754a575de197c00ce7") {
+                                unlocked = true; password = ""; passwordError = ""
+                            } else passwordError = "كلمة السر غير صحيحة"
+                        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Red)) { Text("دخول") }
+                        if (passwordError.isNotBlank()) Text(passwordError, color = Red)
+                    }
+                } else {
                 Box(Modifier.fillMaxSize().background(Bg)) {
                     Image(
                         painter = painterResource(id = R.drawable.manw_hacker_bg),
@@ -152,6 +175,7 @@ class MainActivity : ComponentActivity() {
                     Text("لا يبدأ بث الشاشة إلا بعد موافقتك من نافذة أندرويد. التحكم باللمس يتطلب تفعيل خدمة إمكانية الوصول يدويًا. يظهر إشعار دائم أثناء التشغيل.", color = Color.Gray, fontSize = 11.sp)
                     Text(message, color = Color(0xFF57E389), fontSize = 13.sp)
                     }
+                }
                 }
             }
         }
