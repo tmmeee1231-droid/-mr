@@ -1,4 +1,4 @@
-name: Build MANW APKs
+name: Build MANW One-App
 on:
   workflow_dispatch:
   push:
@@ -18,17 +18,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build all MANW APKs
-        run: gradle --no-daemon :app:assembleDebug :controller:assembleDebug :agent:assembleDebug
+      - name: Build unified MANW app
+        run: gradle --no-daemon :agent:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: MANW-Controller-debug
-          path: controller/build/outputs/apk/debug/controller-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MANW-Agent-debug
+          name: MANW-One-App-debug
           path: agent/build/outputs/apk/debug/agent-debug.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MANW-Legacy-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
