@@ -98,26 +98,33 @@ class ManwAgentService : Service() {
             imageReader.setOnImageAvailableListener({ source ->
                 val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
                 try {
-                    // Convert each RGBA pixel using the actual row/pixel strides.
-                    // This avoids BufferUnderflow/incorrect padding on devices whose
-                    // ImageReader rowStride differs from width * 4.
+                    // Fast path: copy the padded RGBA buffer directly into a bitmap.
+                    // Fall back to stride-aware pixel conversion only on unusual pixel layouts.
                     val plane = image.planes[0]
                     val buffer: ByteBuffer = plane.buffer
                     val pixelStride = plane.pixelStride
                     val rowStride = plane.rowStride
-                    val pixels = IntArray(width * height)
-                    for (y in 0 until height) {
-                        val rowStart = buffer.position() + y * rowStride
-                        for (x in 0 until width) {
-                            val index = rowStart + x * pixelStride
-                            val red = buffer.get(index).toInt() and 0xff
-                            val green = buffer.get(index + 1).toInt() and 0xff
-                            val blue = buffer.get(index + 2).toInt() and 0xff
-                            val alpha = buffer.get(index + 3).toInt() and 0xff
-                            pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+                    val frame = if (pixelStride == 4 && rowStride % 4 == 0) {
+                        val paddedWidth = rowStride / 4
+                        val padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                        padded.copyPixelsFromBuffer(buffer.duplicate())
+                        if (paddedWidth == width) padded
+                        else Bitmap.createBitmap(padded, 0, 0, width, height).also { padded.recycle() }
+                    } else {
+                        val pixels = IntArray(width * height)
+                        for (y in 0 until height) {
+                            val rowStart = buffer.position() + y * rowStride
+                            for (x in 0 until width) {
+                                val index = rowStart + x * pixelStride
+                                val red = buffer.get(index).toInt() and 0xff
+                                val green = buffer.get(index + 1).toInt() and 0xff
+                                val blue = buffer.get(index + 2).toInt() and 0xff
+                                val alpha = buffer.get(index + 3).toInt() and 0xff
+                                pixels[y * width + x] = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
+                            }
                         }
+                        Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
                     }
-                    val frame = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
                     val bytes = java.io.ByteArrayOutputStream().use { out ->
                         frame.compress(Bitmap.CompressFormat.JPEG, 55, out); out.toByteArray()
                     }
@@ -274,25 +281,89 @@ class ManwAgentService : Service() {
     }
 
     private fun dashboardHtml(): String = """
-<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>MANW Control</title><style>
-*{box-sizing:border-box}body{margin:0;background:#08080b;color:#eee;font-family:Arial,sans-serif}header{padding:18px;background:#140b10;border-bottom:1px solid #b21f32}h1{margin:0;color:#ff2638;letter-spacing:3px}small{color:#aaa}.wrap{padding:14px;max-width:900px;margin:auto}.panel{background:#171116;border:1px solid #38202a;border-radius:14px;padding:13px;margin:12px 0}.row{display:flex;gap:8px;flex-wrap:wrap}input,button{border-radius:9px;padding:12px;border:1px solid #62303a;background:#0c0b0e;color:white;font-size:15px}input{width:100%}button{background:#a9152b;border:0;font-weight:bold;flex:1;min-width:90px}button.alt{background:#292027;border:1px solid #65303b}.screen{width:100%;max-height:68vh;object-fit:contain;background:#000;border-radius:10px;touch-action:none;display:block}.status{color:#62df91;min-height:22px}.hidden{display:none}.hint{color:#aaa;font-size:12px;line-height:1.6}
-</style><header><h1>MANW</h1><small>LOCAL REMOTE PANEL // NO INTERNET</small></header><main class="wrap">
-<section id="login" class="panel"><b>تسجيل دخول الجلسة</b><p class="hint">أدخل رمز الربط الظاهر داخل تطبيق MANW على الهاتف.</p><input id="pin" inputmode="numeric" maxlength="6" placeholder="رمز الربط - 6 أرقام"><p><button onclick="login()">اتصال</button></p><div id="loginStatus" class="status"></div></section>
-<section id="controls" class="hidden"><div class="panel"><div class="row"><button class="alt" onclick="cmd('BACK')">رجوع</button><button class="alt" onclick="cmd('HOME')">الرئيسية</button><button class="alt" onclick="cmd('RECENTS')">التطبيقات</button></div><div class="row"><button class="alt" onclick="cmd('NOTIFICATIONS')">الإشعارات</button><button class="alt" onclick="cmd('QUICK_SETTINGS')">الإعدادات السريعة</button><button class="alt" onclick="cmd('POWER_DIALOG')">الطاقة</button></div><div class="row"><button class="alt" onclick="cmd('VOLUME_UP')">صوت +</button><button class="alt" onclick="cmd('VOLUME_DOWN')">صوت −</button><button class="alt" onclick="cmd('MUTE')">كتم</button><button class="alt" onclick="cmd('OPEN_CAMERA')">فتح الكاميرا</button></div><div class="row"><input id="app" placeholder="اسم حزمة التطبيق مثل com.whatsapp"><button onclick="openApp()">فتح تطبيق</button></div><div class="row"><input id="typed" placeholder="اكتب نصًا لإرساله"><button onclick="typeText()">إرسال</button></div></div>
-<div class="panel"><img id="screen" class="screen" alt="بث الشاشة"><p class="status" id="status">بانتظار أول صورة...</p><p class="hint">المس الشاشة للتحكم، واسحب لتحريكها. المشاركة مستمرة فقط بموافقة صاحب الهاتف.</p></div></section></main>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫 | CONTROL</title>
+<style>
+:root{--red:#ff1838;--dark:#070609;--panel:rgba(16,10,14,.94);--line:#72202f}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#3b0711 0,#12070c 34%,#050507 78%);color:#f6edf0;font-family:Arial,Tahoma,sans-serif;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.17;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,0,35,.12) 4px,transparent 5px);z-index:0}
+header{position:sticky;top:0;z-index:3;padding:14px 16px;background:rgba(5,4,7,.94);border-bottom:1px solid #8e1228;box-shadow:0 5px 28px #000}
+.brand{font-size:clamp(19px,5vw,28px);font-weight:900;color:#ff3049;text-shadow:0 0 14px #b00025;letter-spacing:1px}
+.sub{font-size:10px;color:#bbaab0;letter-spacing:2px;margin-top:4px}
+.wrap{padding:12px;max-width:1000px;margin:auto;position:relative;z-index:1}
+.panel{background:var(--panel);border:1px solid #5a1a29;border-radius:13px;padding:13px;margin:12px 0;box-shadow:0 0 18px rgba(180,0,35,.12),inset 0 0 18px rgba(110,0,20,.08)}
+h2{font-size:15px;color:#ff5266;margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,button{border-radius:8px;padding:12px;border:1px solid #762337;background:#09080b;color:white;font-size:14px}
+input{width:100%;min-width:0}
+button{background:linear-gradient(135deg,#a80e2b,#4e0718);border:1px solid #ff314c;font-weight:bold;cursor:pointer;flex:1;min-width:88px;box-shadow:0 0 10px #790d24}
+button.alt{background:#191117;border-color:#692235;box-shadow:none}
+button:active{transform:scale(.98)}
+.status{color:#67ee9c;min-height:22px;font-size:13px}
+.hint{color:#b5a7ac;font-size:11px;line-height:1.7}
+.hidden{display:none!important}
+.screen-wrap{overflow:auto;text-align:center;background:#020203;border:1px solid #6e1c2b;border-radius:10px;padding:8px;max-height:72vh}
+.screen{width:100%;height:auto;max-width:none;max-height:none;object-fit:fill;display:block;margin:0 auto;border-radius:5px;touch-action:none;user-select:none;-webkit-user-drag:none}
+.scale-row{display:flex;align-items:center;gap:10px;margin:8px 0}
+.scale-row input{flex:1;accent-color:#ff2945;padding:0}
+.scale-value{min-width:48px;color:#ff8795;text-align:center;font-weight:bold}
+.full-overlay{position:fixed;inset:0;z-index:10;background:rgba(2,1,4,.96);display:grid;place-items:center;padding:22px}
+.full-card{width:min(440px,100%);text-align:center;background:linear-gradient(150deg,#210811,#09070a 65%);border:1px solid #b41c36;border-radius:18px;padding:26px;box-shadow:0 0 50px #8c0c28}
+.skull{font-size:48px;filter:drop-shadow(0 0 12px #f13)}
+.full-card h2{font-size:22px;color:#ff3049}
+footer{text-align:center;color:#8d777e;font-size:10px;padding:20px;letter-spacing:2px}
+@media(min-width:760px){.control-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.screen-wrap{max-height:78vh}}
+</style>
+</head>
+<body>
+<div id="fullPrompt" class="full-overlay">
+ <div class="full-card"><div class="skull">☠</div><h2>𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫</h2>
+ <p>تم الدخول إلى بوابة التحكم المحلية</p><p class="hint">لأفضل عرض وتحكم، افتح الصفحة بوضع ملء الشاشة.</p>
+ <button onclick="enterFullscreen()">⛶ دخول ملء الشاشة</button>
+ <button class="alt" onclick="closePrompt()">متابعة بدون ملء الشاشة</button></div>
+</div>
+<header><div class="brand">☠ 𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫</div><div class="sub">LOCAL CONTROL TERMINAL // PRIVATE SESSION</div></header>
+<main class="wrap">
+<section id="login" class="panel"><h2>بوابة الدخول المشفّرة محليًا</h2><p class="hint">أدخل رمز الربط الظاهر على الهاتف المستهدف.</p><input id="pin" inputmode="numeric" maxlength="6" placeholder="رمز الربط المكوّن من 6 أرقام"><p><button onclick="login()">دخول النظام</button></p><div id="loginStatus" class="status"></div></section>
+<section id="controls" class="hidden">
+<div class="panel"><h2>لوحة الأوامر</h2><div class="control-grid">
+ <div class="row"><button class="alt" onclick="cmd('BACK')">رجوع</button><button class="alt" onclick="cmd('HOME')">الرئيسية</button><button class="alt" onclick="cmd('RECENTS')">التطبيقات الأخيرة</button></div>
+ <div class="row"><button class="alt" onclick="cmd('NOTIFICATIONS')">الإشعارات</button><button class="alt" onclick="cmd('QUICK_SETTINGS')">الإعدادات السريعة</button><button class="alt" onclick="cmd('POWER_DIALOG')">قائمة الطاقة</button></div>
+ <div class="row"><button class="alt" onclick="cmd('VOLUME_UP')">صوت +</button><button class="alt" onclick="cmd('VOLUME_DOWN')">صوت −</button><button class="alt" onclick="cmd('MUTE')">كتم</button><button class="alt" onclick="cmd('OPEN_CAMERA')">فتح الكاميرا</button></div>
+ <div class="row"><input id="app" placeholder="اسم حزمة التطبيق مثل com.whatsapp"><button onclick="openApp()">فتح التطبيق</button></div>
+ <div class="row"><input id="typed" placeholder="اكتب نصًا في الحقل النشط"><button onclick="typeText()">إرسال النص</button></div>
+</div></div>
+<div class="panel"><div class="row"><h2 style="flex:1">الشاشة المباشرة</h2><button class="alt" onclick="enterFullscreen()">⛶ ملء الشاشة</button></div>
+ <div class="scale-row"><span class="hint">حجم العرض</span><input id="scale" type="range" min="50" max="150" step="5" value="100" oninput="setScale(this.value)"><span id="scaleValue" class="scale-value">100%</span></div>
+ <div class="row" style="margin-bottom:8px"><button class="alt" onclick="setScale(75)">75%</button><button class="alt" onclick="setScale(100)">100%</button><button class="alt" onclick="setScale(125)">125%</button><button class="alt" onclick="setScale(150)">150%</button></div>
+ <div class="screen-wrap" id="screenWrap"><img id="screen" class="screen" alt="بث شاشة الهاتف"></div>
+ <p class="status" id="status">بانتظار موافقة مشاركة الشاشة...</p><p class="hint">المس الشاشة للنقر واسحب لتنفيذ حركة سحب. غيّر حجم العرض من شريط التحكم أعلاه.</p>
+</div>
+</section>
+<footer>𝑴𝑨𝑵𝑾𓄿𝑨𝑯𝑴𝑬𝑫 • CONTROL SESSION • أوقف الجلسة من تطبيق الهاتف</footer>
+</main>
 <script>
-let timer=null;const $=id=>document.getElementById(id);
-async function login(){let pin=$('pin').value.trim();if(!/^\d{6}$/.test(pin)){$('loginStatus').textContent='أدخل رمزًا من 6 أرقام';return}
-try{let r=await fetch('/api/auth',{method:'POST',body:pin});if(!r.ok)throw Error('رمز الربط غير صحيح');$('login').classList.add('hidden');$('controls').classList.remove('hidden');refresh();timer=setInterval(refresh,450);$('status').textContent='تم الاتصال باللوحة المحلية'}catch(e){$('loginStatus').textContent=e.message}}
-async function refresh(){$('screen').src='/api/frame?ts='+Date.now()}
-async function cmd(c){try{let r=await fetch('/api/cmd',{method:'POST',body:c});if(!r.ok)throw Error('تعذر تنفيذ الأمر؛ تحقق من تفعيل إذن التحكم');$('status').textContent='تم إرسال الأمر'}catch(e){$('status').textContent=e.message}}
-function openApp(){let p=$('app').value.trim();if(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(p))cmd('OPEN_APP|'+p);else $('status').textContent='اسم الحزمة غير صحيح'}
-function typeText(){let t=$('typed').value;if(t){cmd('TYPE|'+t);$('typed').value=''}}
-let start=null;const img=$('screen');
-img.addEventListener('pointerdown',e=>{const r=img.getBoundingClientRect();start={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};img.setPointerCapture(e.pointerId)});
-img.addEventListener('pointerup',e=>{if(!start)return;const r=img.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;const dx=x-start.x,dy=y-start.y;if(Math.hypot(dx,dy)>.025)cmd('SWIPE|'+start.x+'|'+start.y+'|'+x+'|'+y+'|400');else cmd('TAP|'+x+'|'+y);start=null});
-</script></html>
+let frameTimer=null,frameBusy=false,lastObjectUrl=null,gestureStart=null;
+const $=id=>document.getElementById(id);
+function closePrompt(){$('fullPrompt').classList.add('hidden')}
+async function enterFullscreen(){try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen()}catch(e){}closePrompt()}
+function setScale(v){$('scale').value=v;$('scaleValue').textContent=v+'%';$('screen').style.width=v+'%'}
+async function login(){const pin=$('pin').value.trim();if(!/^\d{6}$/.test(pin)){$('loginStatus').textContent='أدخل رمزًا صحيحًا من 6 أرقام';return}
+try{const r=await fetch('/api/auth',{method:'POST',body:pin,cache:'no-store'});if(!r.ok)throw Error('رمز الربط غير صحيح');$('login').classList.add('hidden');$('controls').classList.remove('hidden');closePrompt();setScale(100);refresh();frameTimer=setInterval(refresh,220);$('status').textContent='اتصال مباشر • جاهز للتحكم'}catch(e){$('loginStatus').textContent=e.message}}
+async function refresh(){if(frameBusy)return;frameBusy=true;try{const r=await fetch('/api/frame?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw Error('انتظر موافقة مشاركة الشاشة');const blob=await r.blob();const url=URL.createObjectURL(blob);const old=lastObjectUrl;lastObjectUrl=url;$('screen').onload=()=>{if(old)URL.revokeObjectURL(old)};$('screen').src=url}catch(e){$('status').textContent=e.message}finally{frameBusy=false}}
+async function cmd(c){try{const r=await fetch('/api/cmd',{method:'POST',body:c,cache:'no-store'});if(!r.ok)throw Error('تعذر تنفيذ الأمر؛ افحص إذن التحكم');$('status').textContent='تم تنفيذ الأمر'}catch(e){$('status').textContent=e.message}}
+function openApp(){const p=$('app').value.trim();if(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(p))cmd('OPEN_APP|'+p);else $('status').textContent='اسم الحزمة غير صحيح'}
+function typeText(){const t=$('typed').value;if(t){cmd('TYPE|'+t);$('typed').value=''}}
+function imagePoint(e){const r=$('screen').getBoundingClientRect();if(!r.width||!r.height)return null;const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(x<0||x>1||y<0||y>1)return null;return{x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y))}}
+const img=$('screen');
+img.addEventListener('pointerdown',e=>{const p=imagePoint(e);if(!p)return;gestureStart=p;img.setPointerCapture(e.pointerId);e.preventDefault()});
+img.addEventListener('pointerup',e=>{if(!gestureStart)return;const p=imagePoint(e);if(p){const d=Math.hypot(p.x-gestureStart.x,p.y-gestureStart.y);if(d>.018)cmd('SWIPE|'+gestureStart.x+'|'+gestureStart.y+'|'+p.x+'|'+p.y+'|180');else cmd('TAP|'+p.x+'|'+p.y)}gestureStart=null;e.preventDefault()});
+img.addEventListener('pointercancel',()=>gestureStart=null);img.addEventListener('contextmenu',e=>e.preventDefault());
+</script></body></html>
 """.trimIndent()
 
     // Local-only UDP discovery: the phone number is an identifier, never an authentication secret.
