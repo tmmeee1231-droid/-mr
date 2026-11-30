@@ -206,6 +206,7 @@ class ManwAgentService : Service() {
                 val body = String(bodyBytes, 0, offset, Charsets.UTF_8).trim()
                 when {
                     method == "GET" && path == "/" -> writeHttp(socket, 200, "text/html; charset=utf-8", dashboardHtml())
+                    method == "GET" && path == "/wallpaper.svg" -> writeHttp(socket, 200, "image/svg+xml; charset=utf-8", wallpaperSvg())
                     method == "POST" && path == "/api/auth" -> {
                         val expected = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_PIN, "") ?: ""
                         if (body == expected && expected.length == 6) {
@@ -280,6 +281,24 @@ class ManwAgentService : Service() {
         }
     }
 
+    private fun wallpaperSvg(): String = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1400">
+<defs><radialGradient id="moon"><stop stop-color="#b41431"/><stop offset="1" stop-color="#21030b"/></radialGradient><linearGradient id="cloak" x2="0" y2="1"><stop stop-color="#242027"/><stop offset="1" stop-color="#030306"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="12"/></filter></defs>
+<rect width="900" height="1400" fill="#050407"/><circle cx="450" cy="330" r="260" fill="url(#moon)" opacity=".9"/><circle cx="450" cy="330" r="290" fill="none" stroke="#a10b2a" stroke-width="8" opacity=".35"/>
+<path d="M75 1400 115 720 185 340 300 150 450 55 600 150 715 340 785 720 825 1400Z" fill="url(#cloak)" stroke="#390b18" stroke-width="14"/>
+<path d="M175 570 260 275 450 125 640 275 725 570 650 900 450 1080 250 900Z" fill="#08070b" stroke="#4c1423" stroke-width="18"/>
+<path d="M260 550 330 360 450 275 570 360 640 550 580 735 450 835 320 735Z" fill="#151018"/>
+<path d="M290 535 385 440 450 410 515 440 610 535 555 675 450 760 345 675Z" fill="#030307"/>
+<path d="m310 520 145-45-55 90-85 18Z M590 520 445 475l55 90 85 18Z" fill="#ff1239"/>
+<path d="m450 600 42 42-42 78-42-78Z" fill="#7b0a23"/>
+<path d="M450 35 480 110 560 125 500 180 515 260 450 215 385 260 400 180 340 125 420 110Z" fill="#c31538" stroke="#ff4b64" stroke-width="9"/>
+<path d="M70 1090 220 980 450 1050 680 980 830 1090 900 1400H0Z" fill="#08070a"/>
+<g fill="#ff1c43" opacity=".8"><circle cx="130" cy="250" r="8"/><circle cx="770" cy="210" r="7"/><circle cx="95" cy="760" r="6"/><circle cx="810" cy="730" r="8"/></g>
+<text x="450" y="1265" text-anchor="middle" fill="#ff2748" font-family="serif" font-size="66" font-weight="bold" letter-spacing="5">MANW𓄿AHMED</text>
+<text x="450" y="1325" text-anchor="middle" fill="#c8a6ad" font-family="sans-serif" font-size="24" letter-spacing="9">LOCAL CONTROL TERMINAL</text>
+</svg>
+""".trimIndent()
+
     private fun dashboardHtml(): String = """
 <!doctype html>
 <html lang="ar" dir="rtl">
@@ -291,6 +310,7 @@ class ManwAgentService : Service() {
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% 0%,#3b0711 0,#12070c 34%,#050507 78%);color:#f6edf0;font-family:Arial,Tahoma,sans-serif;min-height:100vh}
 body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.17;background:repeating-linear-gradient(0deg,transparent 0 3px,rgba(255,0,35,.12) 4px,transparent 5px);z-index:0}
+body:after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.19;background:url('/wallpaper.svg') center 12%/min(100vw,850px) auto no-repeat;z-index:0}
 header{position:sticky;top:0;z-index:3;padding:14px 16px;background:rgba(5,4,7,.94);border-bottom:1px solid #8e1228;box-shadow:0 5px 28px #000}
 .brand{font-size:clamp(19px,5vw,28px);font-weight:900;color:#ff3049;text-shadow:0 0 14px #b00025;letter-spacing:1px}
 .sub{font-size:10px;color:#bbaab0;letter-spacing:2px;margin-top:4px}
